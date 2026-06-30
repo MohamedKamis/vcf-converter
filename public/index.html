@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>محوّل Excel إلى VCF</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a28;
+    --border: #2a2a40;
+    --accent: #00e5a0;
+    --accent2: #00b8ff;
+    --accent3: #a855f7;
+    --text: #e8e8f0;
+    --muted: #6b6b88;
+    --danger: #ff4d6d;
+    --success: #00e5a0;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Cairo', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 20% 20%, rgba(0,229,160,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(0,184,255,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 30% at 60% 10%, rgba(168,85,247,0.04) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Grid overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 50px 50px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 60px 24px 80px;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    margin-bottom: 60px;
+    animation: fadeDown 0.7s ease both;
+  }
+
+  .logo-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 80px; height: 80px;
+    background: linear-gradient(135deg, rgba(0,229,160,0.15), rgba(0,184,255,0.15));
+    border: 1px solid rgba(0,229,160,0.3);
+    border-radius: 24px;
+    margin-bottom: 28px;
+    position: relative;
+  }
+
+  .logo-wrap::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: 24px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    opacity: 0.2;
+    filter: blur(8px);
+  }
+
+  .logo-icon {
+    font-size: 36px;
+    position: relative;
+  }
+
+  h1 {
+    font-size: clamp(28px, 5vw, 42px);
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 50%, var(--accent3) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.2;
+    margin-bottom: 12px;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.6;
+  }
+
+  /* Card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 40px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.7s ease 0.1s both;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), var(--accent2), transparent);
+    opacity: 0.6;
+  }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 18px;
+    padding: 52px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+    background: rgba(255,255,255,0.01);
+  }
+
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(0,229,160,0.04);
+  }
+
+  .drop-zone.drag-over {
+    transform: scale(1.01);
+    box-shadow: 0 0 30px rgba(0,229,160,0.1);
+  }
+
+  .drop-zone.has-file {
+    border-color: var(--accent);
+    border-style: solid;
+    background: rgba(0,229,160,0.05);
+  }
+
+  .drop-icon {
+    font-size: 52px;
+    margin-bottom: 16px;
+    display: block;
+    transition: transform 0.3s ease;
+    filter: drop-shadow(0 0 20px rgba(0,229,160,0.3));
+  }
+
+  .drop-zone:hover .drop-icon { transform: translateY(-4px) scale(1.05); }
+
+  .drop-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .drop-sub {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+
+  .browse-btn {
+    display: inline-block;
+    padding: 10px 28px;
+    background: linear-gradient(135deg, rgba(0,229,160,0.15), rgba(0,184,255,0.15));
+    border: 1px solid rgba(0,229,160,0.4);
+    border-radius: 100px;
+    color: var(--accent);
+    font-family: 'Cairo', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+
+  .browse-btn:hover {
+    background: linear-gradient(135deg, rgba(0,229,160,0.25), rgba(0,184,255,0.25));
+    box-shadow: 0 0 20px rgba(0,229,160,0.2);
+  }
+
+  #fileInput { display: none; }
+
+  /* File selected state */
+  .file-info {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    background: rgba(0,229,160,0.06);
+    border: 1px solid rgba(0,229,160,0.2);
+    border-radius: 14px;
+    margin-top: 20px;
+  }
+
+  .file-info.show { display: flex; }
+
+  .file-icon-sm { font-size: 28px; }
+
+  .file-details { flex: 1; }
+
+  .file-name {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--accent);
+    word-break: break-all;
+  }
+
+  .file-size { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .remove-file {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 18px;
+    padding: 4px;
+    border-radius: 6px;
+    transition: color 0.2s;
+  }
+
+  .remove-file:hover { color: var(--danger); }
+
+  /* Instructions */
+  .instructions {
+    margin-top: 28px;
+    padding: 20px;
+    background: rgba(0,184,255,0.05);
+    border: 1px solid rgba(0,184,255,0.15);
+    border-radius: 14px;
+  }
+
+  .instructions-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent2);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .instructions ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .instructions li {
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    line-height: 1.5;
+  }
+
+  .instructions li::before {
+    content: '←';
+    color: var(--accent2);
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* Convert button */
+  .convert-btn {
+    width: 100%;
+    padding: 18px;
+    margin-top: 28px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    border-radius: 14px;
+    color: #0a0a0f;
+    font-family: 'Cairo', sans-serif;
+    font-size: 17px;
+    font-weight: 900;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .convert-btn::before {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 0; height: 0;
+    background: rgba(255,255,255,0.2);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: width 0.4s ease, height 0.4s ease;
+  }
+
+  .convert-btn:hover:not(:disabled)::before {
+    width: 300px; height: 300px;
+  }
+
+  .convert-btn:hover:not(:disabled) {
+    box-shadow: 0 8px 30px rgba(0,229,160,0.35);
+    transform: translateY(-2px);
+  }
+
+  .convert-btn:active:not(:disabled) { transform: translateY(0); }
+
+  .convert-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .btn-text { position: relative; z-index: 1; }
+
+  /* Progress */
+  .progress-wrap {
+    display: none;
+    margin-top: 20px;
+  }
+
+  .progress-wrap.show { display: block; }
+
+  .progress-bar {
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 100px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 100px;
+    width: 0%;
+    transition: width 0.4s ease;
+    position: relative;
+  }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0;
+    width: 40px; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4));
+    animation: shimmer 1.2s infinite;
+  }
+
+  @keyframes shimmer {
+    0% { opacity: 0; }
+    50% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  .progress-text {
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* Result panel */
+  .result-panel {
+    display: none;
+    margin-top: 24px;
+    border-radius: 18px;
+    overflow: hidden;
+    animation: fadeUp 0.4s ease both;
+  }
+
+  .result-panel.show { display: block; }
+
+  .result-success {
+    background: rgba(0,229,160,0.06);
+    border: 1px solid rgba(0,229,160,0.25);
+    border-radius: 18px;
+    padding: 28px;
+  }
+
+  .result-error {
+    background: rgba(255,77,109,0.06);
+    border: 1px solid rgba(255,77,109,0.25);
+    border-radius: 18px;
+    padding: 24px;
+  }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .result-icon { font-size: 32px; }
+
+  .result-title {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .result-title.ok { color: var(--success); }
+  .result-title.err { color: var(--danger); }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .stat-box {
+    background: var(--surface2);
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .stat-num {
+    font-size: 32px;
+    font-weight: 900;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* Preview table */
+  .preview-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 20px;
+  }
+
+  .preview-table th {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    padding: 8px 12px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .preview-table td {
+    font-size: 13px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    color: var(--text);
+  }
+
+  .preview-table tr:last-child td { border-bottom: none; }
+
+  .phone-cell {
+    direction: ltr;
+    text-align: left;
+    color: var(--accent2);
+    font-weight: 600;
+    font-family: monospace;
+  }
+
+  /* Download button */
+  .download-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 16px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    border-radius: 12px;
+    color: #0a0a0f;
+    font-family: 'Cairo', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.3s ease;
+  }
+
+  .download-btn:hover {
+    box-shadow: 0 6px 24px rgba(0,229,160,0.35);
+    transform: translateY(-2px);
+  }
+
+  .reset-btn {
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--muted);
+    font-family: 'Cairo', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+
+  .reset-btn:hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+
+  /* Footer */
+  .footer {
+    text-align: center;
+    margin-top: 40px;
+    color: var(--muted);
+    font-size: 13px;
+    animation: fadeUp 0.7s ease 0.3s both;
+  }
+
+  /* Animations */
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Responsive */
+  @media (max-width: 520px) {
+    .card { padding: 24px 20px; }
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+    .drop-zone { padding: 36px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Header -->
+  <div class="header">
+    <div class="logo-wrap">
+      <span class="logo-icon">📒</span>
+    </div>
+    <h1>محوّل Excel إلى VCF</h1>
+    <p class="subtitle">حوّل قائمة جهات الاتصال من ملف Excel إلى ملف VCF جاهز للاستيراد في أي هاتف</p>
+  </div>
+
+  <!-- Main card -->
+  <div class="card">
+    <!-- Drop zone -->
+    <div class="drop-zone" id="dropZone">
+      <span class="drop-icon">📊</span>
+      <p class="drop-title">اسحب ملف Excel هنا</p>
+      <p class="drop-sub">أو اضغط لاختيار الملف</p>
+      <button class="browse-btn" type="button" onclick="document.getElementById('fileInput').click()">
+        تصفح الملفات
+      </button>
+      <input type="file" id="fileInput" accept=".xlsx,.xls">
+    </div>
+
+    <!-- File info -->
+    <div class="file-info" id="fileInfo">
+      <span class="file-icon-sm">📄</span>
+      <div class="file-details">
+        <div class="file-name" id="fileName">-</div>
+        <div class="file-size" id="fileSize">-</div>
+      </div>
+      <button class="remove-file" id="removeFile" title="إزالة الملف">✕</button>
+    </div>
+
+    <!-- Instructions -->
+    <div class="instructions">
+      <div class="instructions-title">
+        <span>ℹ️</span> متطلبات الملف
+      </div>
+      <ul>
+        <li>العمود A: أسماء جهات الاتصال</li>
+        <li>العمود B: أرقام الهاتف (مصرية تبدأ بـ 0 أو 10 أرقام)</li>
+        <li>الصف الأول مخصص للعناوين ويتم تخطيه تلقائياً</li>
+        <li>يدعم ملفات .xlsx و .xls حتى 10MB</li>
+      </ul>
+    </div>
+
+    <!-- Convert button -->
+    <button class="convert-btn" id="convertBtn" disabled onclick="convertFile()">
+      <span class="btn-text">⚡ تحويل الآن</span>
+    </button>
+
+    <!-- Progress -->
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="progress-text" id="progressText">جاري رفع الملف...</div>
+    </div>
+
+    <!-- Result panel -->
+    <div class="result-panel" id="resultPanel"></div>
+  </div>
+
+  <p class="footer">البيانات تُعالَج محلياً على السيرفر ولا تُخزَّن</p>
+</div>
+
+<script>
+  let selectedFile = null;
+  let vcfBlob = null;
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const fileInfo = document.getElementById('fileInfo');
+  const convertBtn = document.getElementById('convertBtn');
+  const progressWrap = document.getElementById('progressWrap');
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+  const resultPanel = document.getElementById('resultPanel');
+
+  // Drag & drop
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  dropZone.addEventListener('click', e => {
+    if (e.target.classList.contains('browse-btn')) return;
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  document.getElementById('removeFile').addEventListener('click', clearFile);
+
+  function handleFile(file) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (!['xlsx', 'xls'].includes(ext)) {
+      showError('نوع الملف غير مدعوم. يُرجى اختيار ملف Excel (.xlsx أو .xls)');
+      return;
+    }
+    selectedFile = file;
+    document.getElementById('fileName').textContent = file.name;
+    document.getElementById('fileSize').textContent = formatSize(file.size);
+    fileInfo.classList.add('show');
+    dropZone.classList.add('has-file');
+    convertBtn.disabled = false;
+    resultPanel.classList.remove('show');
+    resultPanel.innerHTML = '';
+    progressWrap.classList.remove('show');
+  }
+
+  function clearFile() {
+    selectedFile = null;
+    fileInput.value = '';
+    fileInfo.classList.remove('show');
+    dropZone.classList.remove('has-file');
+    convertBtn.disabled = true;
+    progressWrap.classList.remove('show');
+    resultPanel.classList.remove('show');
+    resultPanel.innerHTML = '';
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  async function convertFile() {
+    if (!selectedFile) return;
+
+    convertBtn.disabled = true;
+    progressWrap.classList.add('show');
+    resultPanel.classList.remove('show');
+    resultPanel.innerHTML = '';
+
+    const steps = [
+      [20, 'جاري رفع الملف...'],
+      [50, 'قراءة بيانات Excel...'],
+      [75, 'معالجة جهات الاتصال...'],
+      [90, 'توليد ملف VCF...'],
+    ];
+
+    let si = 0;
+    const stepInterval = setInterval(() => {
+      if (si < steps.length) {
+        setProgress(steps[si][0], steps[si][1]);
+        si++;
+      }
+    }, 400);
+
+    try {
+      const formData = new FormData();
+      formData.append('excelFile', selectedFile);
+
+      const response = await fetch('/convert', { method: 'POST', body: formData });
+
+      clearInterval(stepInterval);
+
+      if (!response.ok) {
+        const err = await response.json();
+        setProgress(100, 'حدث خطأ!');
+        setTimeout(() => showError(err.error || 'خطأ غير معروف'), 300);
+        convertBtn.disabled = false;
+        return;
+      }
+
+      const validCount = parseInt(response.headers.get('X-Valid-Count') || '0');
+      const skippedCount = parseInt(response.headers.get('X-Skipped-Count') || '0');
+      const preview = JSON.parse(response.headers.get('X-Preview') || '[]');
+
+      vcfBlob = await response.blob();
+      setProgress(100, 'تم التحويل بنجاح! ✅');
+
+      setTimeout(() => {
+        progressWrap.classList.remove('show');
+        showSuccess(validCount, skippedCount, preview);
+        convertBtn.disabled = false;
+      }, 500);
+
+    } catch (err) {
+      clearInterval(stepInterval);
+      setProgress(100, 'فشل الاتصال بالسيرفر');
+      setTimeout(() => showError('فشل الاتصال بالسيرفر. تأكد أنه يعمل على المنفذ 3000'), 300);
+      convertBtn.disabled = false;
+    }
+  }
+
+  function setProgress(pct, text) {
+    progressFill.style.width = pct + '%';
+    progressText.textContent = text;
+  }
+
+  function showSuccess(valid, skipped, preview) {
+    const tableRows = preview.map(c => `
+      <tr>
+        <td>${c.name}</td>
+        <td class="phone-cell">${c.phone}</td>
+      </tr>
+    `).join('');
+
+    const moreText = valid > 5 ? `<p style="font-size:12px;color:var(--muted);text-align:center;margin-bottom:16px">و ${valid - 5} جهة اتصال أخرى...</p>` : '';
+
+    resultPanel.innerHTML = `
+      <div class="result-success">
+        <div class="result-header">
+          <span class="result-icon">🎉</span>
+          <div>
+            <div class="result-title ok">تم التحويل بنجاح</div>
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-num">${valid.toLocaleString('ar-EG')}</div>
+            <div class="stat-label">جهة اتصال صالحة</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" style="color:var(--muted)">${skipped.toLocaleString('ar-EG')}</div>
+            <div class="stat-label">صف تم تخطيه</div>
+          </div>
+        </div>
+
+        ${preview.length > 0 ? `
+          <p class="preview-title">معاينة أول ${preview.length} جهة اتصال</p>
+          <table class="preview-table">
+            <thead>
+              <tr><th>الاسم</th><th>الرقم</th></tr>
+            </thead>
+            <tbody>${tableRows}</tbody>
+          </table>
+          ${moreText}
+        ` : ''}
+
+        <a class="download-btn" id="downloadLink" href="#">
+          <span>⬇️</span> تحميل ملف contacts.vcf
+        </a>
+        <button class="reset-btn" onclick="convertAnother()">تحويل ملف آخر</button>
+      </div>
+    `;
+
+    resultPanel.classList.add('show');
+
+    // Attach blob URL to download link
+    const url = URL.createObjectURL(vcfBlob);
+    const link = document.getElementById('downloadLink');
+    link.href = url;
+    link.download = 'contacts.vcf';
+    link.addEventListener('click', () => setTimeout(() => URL.revokeObjectURL(url), 1000));
+  }
+
+  function showError(msg) {
+    resultPanel.innerHTML = `
+      <div class="result-error">
+        <div class="result-header">
+          <span class="result-icon">❌</span>
+          <div class="result-title err">حدث خطأ</div>
+        </div>
+        <p style="color:var(--muted);font-size:14px;line-height:1.7">${msg}</p>
+      </div>
+    `;
+    resultPanel.classList.add('show');
+  }
+
+  function convertAnother() {
+    clearFile();
+  }
+</script>
+</body>
+</html>
